@@ -84,7 +84,6 @@ community <- data.frame(
 
 write.csv(community, "community.csv", row.names = FALSE)
 
-
 # FAZIT CLUSTERING: If Hellinger transformation is done as in the paper (justified by many 0's), 
 # then I get the same optimal number of clusters (5 = best number for most 
 # indices, including ch and sihouette that we've seen in the course, 
@@ -126,11 +125,22 @@ biplot(env_pca, main = "PCA - scaling 2")
 biplot(env_pca, scaling = 1, main = "PCA - scaling 1")
 
 
+# Variance partitioning --------------------------------------------------------
 
+spat_fact <- env[,c(2,4,5,6)] # choosing region, depth, latitude, longitude
+env_fact <- env[,c(9,10,12,14:21)] # choosing light intensity, wave exposure, (wave hight not), chemical elements, typhoons
+anthro_fact <- env[,c(22:25)]
 
+var_part <- varpart(benthic_hel,spat_fact, env_fact, anthro_fact)
+showvarparts(var_part)
+summary(var_part)
+par(mar = c(5, 4, 4, 8))  # mehr rechter Rand
 
-
-
+plot(var_part,
+     Xnames = c("Environmental",
+                "Anthropogenic",
+                "Spatial"),
+     bg = c("lightgreen","salmon","lightblue"))
 
 
 
