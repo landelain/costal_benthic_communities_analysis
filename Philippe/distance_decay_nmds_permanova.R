@@ -13,6 +13,18 @@ setwd("C:/Users/phili/OneDrive/Desktop/EPFL/ma3/multivar_r/project/costal_benthi
 
 dat <- read.csv("benthic_env_clean.csv")
 
+# Figures are saved as PNG in the folder "figures" (inside the working directory)
+save_figs <- TRUE      # FALSE = the plots appear on the screen instead and nothing is saved
+dir.create("figures", showWarnings = FALSE)
+
+open_png <- function(name, mar = c(5, 4, 4, 11), width = 1800, height = 1400) {
+  if (save_figs) png(file.path("figures", name), width = width, height = height, res = 200)
+  par(mar = mar)
+}
+close_png <- function() {
+  if (save_figs) dev.off()
+}
+
 # Extract species columns 
 species_data <- dat %>% select(ac_erect_single:zo_massive)
 
@@ -32,7 +44,7 @@ min_max_scale <- function(x) {
 env_minmax <- as.data.frame(lapply(env_num, min_max_scale))
 
 # Boxplot
-par(mar = c(5, 12, 4, 2)) 
+open_png("01_env_variability.png", mar = c(5, 12, 4, 2), height = 1600)
 
 boxplot(env_minmax, 
         horizontal = TRUE, 
@@ -42,7 +54,7 @@ boxplot(env_minmax,
         xlab = "Relative Spread (0 = Min, 1 = Max)",
         cex.axis = 0.7) # Shrinks the axis text by 30% so they all fit
 
-par(mar = c(5, 4, 4, 2) + 0.1)   # Reset the margins
+close_png()
 
 # See which variable has high variability to see which
 # of the them could explain the clustering 
@@ -59,22 +71,6 @@ cluster_eval <- NbClust(species_hel, distance = "euclidean",
 # Extract the optimal cluster assignments and add to the main dataframe
 dat$Community <- as.factor(cluster_eval$Best.partition)
 
-##### WILL NOT BE INCLUDED IN THE FINAL RESULTS
-# 3. Moran's I
-# Inverse distance matrix
-coords <- cbind(dat$Longitude, dat$Latitude)
-dist_matrix <- as.matrix(dist(coords))
-inv_dist_matrix <- 1 / (dist_matrix+0.000001)
-diag(inv_dist_matrix) <- 0
-
-moran_result <- Moran.I(as.numeric(dat$Community), weight = inv_dist_matrix)
-print(moran_result)
-
-# K-means: Group sites with similar species
-# Moran's I: Do the sites that share similar species also happen to be located physically next to each other?
-# RES: since p~=0 -> Yes it does -> Heavy spatial structure on the data!!
-#####
-
 # 4. nMDS (Non-metric Multidimensional Scaling) -> way to visualise a clustering in very high dimension for ecological data
 # nMDS only tries to preserve the rank order of the dissimilarities between sites
 # Hellinger-transformed data used, same as for the k-means and the PCoA
@@ -87,7 +83,9 @@ print(nmds_result)
 cat("Stress =", round(nmds_result$stress, 3), "\n")
 
 # Quality of the fit: Shepard plot
+open_png("02_shepard_plot.png", mar = c(5, 4, 4, 2) + 0.1, width = 1400, height = 1400)
 stressplot(nmds_result, main = "Shepard plot")
+close_png()
 
 # Goodness of fit per site (high value = site badly represented)
 gof <- goodness(nmds_result)
@@ -96,24 +94,50 @@ site_sc <- scores(nmds_result, display = "sites")
 species_sc <- scores(nmds_result, display = "species")
 
 # One color per community (community from the kmeans clustering)
-cols <- hcl.colors(nlevels(dat$Community), "Dark 3")
+# Same colors as the dendrogram (IBM colorblind-safe palette). The k-means numbers are arbitrary,
+# so each community is recognised by its dominant taxa (mean Hellinger abundance per community)
+mean_taxa <- aggregate(species_hel, by = list(Community = dat$Community), FUN = mean)[, -1]
+hc_total  <- rowSums(mean_taxa[, grep("^hc_", colnames(mean_taxa))])   # all hard coral taxa
 
-# Legend placed outside the plot (right margin) so that it does not hide the points
-par(mar = c(5, 4, 4, 6))   # extra space on the right for the legend
+id_cca   <- which.max(mean_taxa$cca_crustose)
+id_digit <- which.max(mean_taxa$oc_digitate)
+id_bushy <- which.max(mean_taxa$oc_bushy)
+rest     <- setdiff(seq_len(nlevels(dat$Community)), c(id_cca, id_digit, id_bushy))
+id_stony <- rest[which.max(hc_total[rest])]    # of the two remaining, the one with more hard coral
+id_turf  <- setdiff(rest, id_stony)
 
+cols <- character(nlevels(dat$Community))
+cols[id_cca]   <- "#DC267F"   # CCA
+cols[id_digit] <- "#785EF0"   # Digitate Octocoral
+cols[id_bushy] <- "#FE6100"   # Bushy Octocoral
+cols[id_turf]  <- "#64b4ff"   # Turf
+cols[id_stony] <- "#FFB000"   # Turf and Stony Coral
+
+# Names of the communities (same order as the levels, so they match the colors)
+comm_names <- character(nlevels(dat$Community))
+comm_names[id_cca]   <- "CCA"
+comm_names[id_digit] <- "Digitate Octocoral"
+comm_names[id_bushy] <- "Bushy Octocoral"
+comm_names[id_turf]  <- "Turf"
+comm_names[id_stony] <- "Turf and Stony Coral"
+
+# Legend placed outside the plot (right margin, set in open_png) so that it does not hide the points
 add_legend <- function() {
-  legend(x = par("usr")[2], y = par("usr")[4],   # top-right corner of the plot box
-         legend = levels(dat$Community), col = cols, pch = 16,
+  legend(x = par("usr")[2], y = par("usr")[4],
+         legend = comm_names, col = cols, pch = 16,
          title = "Community", bty = "n", xpd = TRUE)
 }
 
 # Circle size proportional to the goodness of fit (bigger = worse fit)
+open_png("03_nmds_goodness.png")
 plot(site_sc, type = "n", asp = 1,
      main = "nMDS - Goodness of fit", xlab = "NMDS1", ylab = "NMDS2")
 points(site_sc, col = cols[dat$Community], cex = gof / mean(gof))
 add_legend()
+close_png()
 
 # Sites colored by the k-means communities
+open_png("04_nmds_communities.png")
 plot(site_sc, type = "n", asp = 1,  
      main = paste("nMDS of Benthic Communities; Stress =", round(nmds_result$stress, 3)),
      xlab = "NMDS1", ylab = "NMDS2")
@@ -122,16 +146,34 @@ ordihull(site_sc, groups = dat$Community, draw = "polygon",
 ordispider(site_sc, groups = dat$Community, col = cols)
 points(site_sc, pch = 16, cex = 0.6, col = cols[dat$Community])
 add_legend()
+close_png()
 
 # Species: which taxa characterise each community?
-# Limits include sites and species so that no name is cut off
+# Each species is shown by a small cross (exact position) with its number above it.
+# The key number -> name is written outside the plot, under the community legend.
+sp_num <- seq_len(nrow(species_sc))
+
+open_png("05_nmds_species.png", mar = c(5, 4, 4, 14))   # more space on the right for the two legends
+
+# Limits include sites and species so that no number is cut off
 plot(rbind(site_sc, species_sc), type = "n", asp = 1,
      main = "nMDS - Species scores", xlab = "NMDS1", ylab = "NMDS2")
 ordihull(site_sc, groups = dat$Community, draw = "polygon", 
          col = cols, border = cols, alpha = 50)
-ordipointlabel(species_sc, display = "species", add = TRUE, 
-               col = "red", pch = "+", cex = 0.8)
-add_legend()
+
+# Legend of the communities, then the key of the species just below it
+usr <- par("usr")
+lg <- legend(x = usr[2], y = usr[4], legend = comm_names, col = cols, pch = 16,
+             title = "Community", bty = "n", xpd = TRUE)
+legend(x = usr[2], y = lg$rect$top - lg$rect$h - 0.03 * (usr[4] - usr[3]),
+       legend = paste(sp_num, rownames(species_sc)), title = "Species (red numbers)",
+       bty = "n", cex = 0.55, y.intersp = 0.8, xpd = TRUE)
+
+# Species: cross at the exact position + number above it
+points(species_sc, pch = 3, col = "red", cex = 0.6)
+text(species_sc, labels = sp_num, col = "red", cex = 0.6, font = 2, pos = 3, offset = 0.3)
+
+close_png()
 
 # Fit the environmental variables onto the nMDS (envfit)
 # Many env variables are identical for all transects of a station -> testing them on every transect
@@ -150,15 +192,17 @@ set.seed(123)
 env_fit <- envfit(site_station, env_station, permutations = 999, na.rm = TRUE)
 print(env_fit)
 
-# Keep only the variables that are significant (p <= 0.05) AND have a sufficient r2 (>= 0.01)
+# Keep only the variables that are significant (p <= 0.05) AND have a sufficient r2 (>= r2_min)
+r2_min <- 0.01
 r2   <- env_fit$vectors$r
 pval <- env_fit$vectors$pvals
-show <- names(r2)[pval <= 0.05 & r2 >= 0.01]
+show <- names(r2)[pval <= 0.05 & r2 >= r2_min]
 show <- show[order(r2[show], decreasing = TRUE)]   # strongest variables first
 print(round(r2[show], 2))
 
+open_png("06_nmds_envfit.png")
 plot(site_sc, type = "n", asp = 1,
-     main = "nMDS - Environmental variables (r2 >= 0.01, p <= 0.05)", 
+     main = paste0("nMDS - Environmental variables (r2 >= ", r2_min, ", p <= 0.05)"), 
      xlab = "NMDS1", ylab = "NMDS2")
 ordihull(site_sc, groups = dat$Community, draw = "polygon", 
          col = cols, border = cols, alpha = 50)
@@ -170,26 +214,23 @@ if (length(show) > 0) {
   message("No variable passes the thresholds")
 }
 add_legend()
-
-# Reset the margins for the following plots
-par(mar = c(5, 4, 4, 2) + 0.1)
+close_png()
 
 # nMDS SUMMARY
 # nMDS: squeezes the dissimilarities between sites (Hellinger distance on species composition)
 # into 2D, keeping only the rank order. Close sites = similar communities. Axes have no meaning by themselves.
 #
 # Stress = 0.18 (usable, borderline) and Shepard non-metric R2 = 0.97 -> good overview of the
-# structure, but not exact distances. Big circles (goodness plot) = badly represented sites (mostly communities 3 and 5).
+# structure, but not exact distances. Big circles (goodness plot) = badly represented sites (mostly Bushy and Digitate Octocoral).
 #
 # points = transects colored by k-means community.
-# Communities 3 (left) and 5 (bottom) are clearly separated; 1, 2 and 4 overlap in the centre (more similar).
+# Bushy Octocoral (left) and Digitate Octocoral (bottom) are clearly separated; CCA, Turf and Turf and Stony Coral overlap in the centre (more similar).
 #
-# SPECIES: "+" = species at the weighted average of the sites where it is abundant.
+# SPECIES: red crosses = species at the weighted average of the sites where it is abundant (numbers: see key next to the plot).
 # A species near a hull characterises that community.
 #
 # ENV VARIABLES: arrows point toward increasing values; length = strength (r2).
-# Only p <= 0.05 and r2 >= 0.01 shown. Associations, not causes (correlated variables, station averages).
-
+# Only p <= 0.05 and r2 >= r2_min (0.1) shown. Associations, not causes (correlated variables, station averages).
 
 # 5. Quantitative evaluation of the nMDS (distances)
 #   FIDELITY: does the map reproduce the real distances between sites?
@@ -262,111 +303,6 @@ set.seed(123); print(permutest(bd_nmds, permutations = 999))
 print(round(rbind("Full space" = tapply(bd_full$distances, dat$Community, mean),
                   "nMDS"       = tapply(bd_nmds$distances, dat$Community, mean)), 3))
 
-##### WILL NOT BE INCLUDED IN THE FINAL RESULTS
-# 7. LISA for only 1 species, maybe would be ok to do it with NMDS1 since it holds the principal info for the entire community?
-# Need to convert the matrix to a list of weight for the localmoran
-listw <- mat2listw(inv_dist_matrix, style = "W")
-
-# Run Local Moran's I on the most abundant species: turf_filamentous
-lisa_result <- localmoran(dat$turf_filamentous, listw)
-
-dat$Local_I <- lisa_result[, "Ii"]
-dat$Local_P <- lisa_result[, "Pr(z != E(Ii))"]
-
-# Categorize sites for Turf Algae
-dat$Turf_Hotspot <- ifelse(dat$Local_P < 0.05, "Significant Cluster", "Not Significant")
-
-# LISA Map
-map_turf_lisa <- ggplot(dat, aes(x = Longitude, y = Latitude, 
-                                 color = Turf_Hotspot, 
-                                 size = turf_filamentous)) + 
-  geom_point(alpha = 0.8) +
-  scale_color_manual(values = c("Not Significant" = "grey70", 
-                                "Significant Cluster" = "firebrick")) +
-  theme_minimal() +
-  labs(
-    title = "Spatial Hotspots of Turf Algae (turf_filamentous)",
-    subtitle = "Red points indicate significant spatial clusters based on Local Moran's I",
-    x = "Longitude", 
-    y = "Latitude", 
-    size = "Turf Abundance",
-    color = "LISA Significance"
-  )
-
-print(map_turf_lisa)
-
-# RES: Spatial distribution is heterogeneous, turf algae forms localized, significant patches (clusters) rather than a uniform spread
-
-# 8. GWR with anthropogenic variables -> mangement_status, anthropogenic_land_use, Population_density, Tourist_visitors
-
-# Problem with Management_status since it is a categorical var -> change it into a binary 0/1
-# If it is "no-take", assign 1, otherwise 0
-dat$is_notake <- ifelse(dat$Management_status == "no-take", 1, 0)
-
-# If it is "restricted", assign 1, otherwise 0
-dat$is_restricted <- ifelse(dat$Management_status == "restricted", 1, 0)
-# (Note: We don't need an 'is_open' column, because if both of the above are 0, the model knows it is "open" by default), it would introduce redundancy
-
-# copy of data
-dat_sp <- dat
-coordinates(dat_sp) <- ~Longitude+Latitude
-
-# Param GWR model -> need to know which bandwith we can chose to have better results
-gwr_bw <- gwr.sel(turf_filamentous ~ Anthropogenic_land_use + Population_density + 
-                    Tourist_visitors + is_notake + is_restricted, 
-                  data = dat_sp, adapt = TRUE)
-
-# Run GWR model
-gwr_model <- gwr(turf_filamentous ~ Anthropogenic_land_use + Population_density + 
-                   Tourist_visitors + is_notake + is_restricted, 
-                 data = dat_sp, adapt = gwr_bw, se.fit = TRUE, hatmatrix = TRUE)
-
-# Res model
-gwr_results <- as.data.frame(gwr_model$SDF)
-gwr_results$Longitude <- dat$Longitude
-gwr_results$Latitude <- dat$Latitude
-
-# Map
-map_gwr_notake <- ggplot(gwr_results, aes(x = Longitude, y = Latitude, color = Population_density)) +
-  geom_point(size = 3, alpha = 0.9) +
-  scale_color_viridis_c(option = "magma") +
-  theme_minimal() +
-  labs(
-    title = "GWR: Local Effect of 'Population_density' on Turf Algae",
-    subtitle = "Ligther values mean the Population_density strongly increases turf algae in that area",
-    color = "Population_density\nCoefficient",
-    x = "Longitude", 
-    y = "Latitude"
-  )
-
-print(map_gwr_notake)
-
-# Statistical significance check
-# Local t-statistic 
-gwr_results$t_pop <- gwr_results$Population_density / gwr_results$Population_density_se
-
-gwr_results$Significant_pop <- ifelse(abs(gwr_results$t_pop) > 1.96, 
-                                      "Significant", "Not Significant")
-
-# MAP: Highlight only the statistically significant areas
-map_gwr_sig_pop <- ggplot(gwr_results, aes(x = Longitude, y = Latitude, 
-                                           color = Significant_pop, 
-                                           size = abs(Population_density))) +
-  geom_point(alpha = 0.8) +
-  scale_color_manual(values = c("Not Significant" = "grey80", 
-                                "Significant" = "darkorange")) +
-  theme_minimal() +
-  labs(
-    title = "GWR Significance: Where does population density actually matter?",
-    subtitle = "Orange points show where the effect of population on turf algae is statistically significant (p < 0.05)",
-    color = "Statistical\nSignificance",
-    size = "Strength of\nEffect",
-    x = "Longitude", 
-    y = "Latitude"
-  )
-print(map_gwr_sig_pop)
-#####
-
 # 9. Distance-Decay Scatterplot + Mantel test (STATION level)
 # The units are the stations, not the transects: transects of a station are replicates of each other,
 # so using them would create many near-identical pairs at ~0 km (pseudo-replication).
@@ -421,6 +357,12 @@ plot_decay <- ggplot(decay_df, aes(x = Geographic_Distance_km, y = Similarity)) 
   )
 
 print(plot_decay)
+
+# Save the plot
+if (save_figs) {
+  ggsave(file.path("figures", "07_distance_decay.png"), plot_decay,
+         width = 9, height = 6, dpi = 200)
+}
 
 # CLUSTERING (Hellinger + K-Means): Groups sites into distinct ecological 
 # communities based on the similarity of their species composition.
