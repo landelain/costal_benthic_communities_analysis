@@ -17,6 +17,7 @@ library(pastecs)
 library(psych)
 library(fmsb)
 library(NbClust)
+library(corrplot)
 
 
 # Data -------------------------------------------------------------------------
@@ -84,7 +85,6 @@ community <- data.frame(
 
 write.csv(community, "community.csv", row.names = FALSE)
 
-
 # FAZIT CLUSTERING: If Hellinger transformation is done as in the paper (justified by many 0's), 
 # then I get the same optimal number of clusters (5 = best number for most 
 # indices, including ch and sihouette that we've seen in the course, 
@@ -126,12 +126,63 @@ biplot(env_pca, main = "PCA - scaling 2")
 biplot(env_pca, scaling = 1, main = "PCA - scaling 1")
 
 
+# Variance partitioning --------------------------------------------------------
+
+spat_fact <- env[,c("Region", "Site", "Depth", "Latitude", "Longitude")] # choosing region, depth, latitude, longitude
+env_fact <- env[,c("Mean_SST", "SD_SST", "DHW", "DHW_recovery", "Mean_chl_a", 
+                   "SD_chl_a", "Nitrate", "Nitrite", "Phosphate", "Light_intensity", 
+                   "Wave_exposure", "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")] 
+anthro_fact <- env[,c("Anthropogenic_land_use", "Forest_land_use", "Population_density", "Tourist_visitors")]
+
+
+env_climate_fact <- df_env[, c("Mean_SST", "SD_SST", "DHW", "DHW_recovery")]
+env_chemical_fact <- df_env[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
+env_physical_fact <- df_env[, c("Light_intensity", "Wave_exposure",
+                       "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")]
 
 
 
+var_part <- varpart(benthic_hel,spat_fact, env_fact, anthro_fact)
+showvarparts(var_part)
+summary(var_part)
 
+png("varpart.png",
+    width = 2200,
+    height = 1600,
+    res = 300)
 
+plot(var_part,
+     Xnames = c("Environment",
+                "Anthropogenic",
+                "Spatial"),
+     bg = c("lightgreen",
+            "salmon",
+            "lightblue"),
+     cex = 0.7,
+     id.size = 0.7)
 
+dev.off()
+
+# correlation matrix, to see correlations between factors
+
+cor_mat <- cor(env[,4:26], use = "complete.obs")
+
+png("correlation_matrix.png",
+    width = 4000,
+    height = 4000,
+    res = 300)
+
+corrplot(
+  cor_mat,
+  method = "color",
+  order = "hclust",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.cex = 0.8,
+  number.cex = 0.6
+)
+
+dev.off()
 
 
 # X) old
