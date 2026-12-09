@@ -27,9 +27,9 @@ colnames(df_env)
 
 climate <- df_env[, c("Mean_SST", "SD_SST", "DHW", "DHW_recovery")]
 
-water <- df_env[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
+chemical <- df_env[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
 
-physical <- df_env[, c("Depth", "Light_intensity", "Wave_exposure",
+physical <- df_env[, c("Light_intensity", "Wave_exposure",
                        "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")]
 
 
@@ -49,7 +49,7 @@ plot(var_part,
 
 
 env_vars <- df_env[, c("Mean_SST","SD_SST","DHW","DHW_recovery","Mean_chl_a","SD_chl_a",
-                       "Nitrate","Nitrite","Phosphate","Depth","Light_intensity",
+                       "Nitrate","Nitrite","Phosphate","Light_intensity",
                        "Wave_exposure","Typhoon_disturbance","Typhoon_recovery",
                        "Typhoon_frequency")]
 
@@ -113,6 +113,7 @@ unique_eff <- sapply(phys_vars, function(v) {
   vp <- varpart(df_spec_hell, df_env[v], others)
   vp$part$indfract[1, "Adj.R.squared"]
 })
+
 sort(unique_eff, decreasing = TRUE)
 # -> var part for each with v | climate | water
 
@@ -152,4 +153,3 @@ points(rda_sel, display = "sites", scaling = 2, pch = 19,
 text(rda_sel, display = "bp", scaling = 2, col = "blue", cex = 0.9)  
 
 # comment : Wave exposure and depth are truly leading
-
