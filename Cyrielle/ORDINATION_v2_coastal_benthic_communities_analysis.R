@@ -15,8 +15,12 @@ library(pheatmap)
 
 
 ### PATH DEFINITION ###
-WORKING_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
-DATA_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
+#WORKING_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
+#DATA_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
+
+WORKING_DIR <- "C:/Users/victo/OneDrive - epfl.ch/MA3/SIE - MULTIVARIATE STATISTICS IN R/PROJET/costal_benthic_communities_analysis/Cyrielle"
+DATA_DIR <- WORKING_DIR
+
 BEN_DATA_FILE <- "benthic_clean.csv"
 ENV_DATA_FILE <- "env_clean.csv"
 JOINED_BEN_ENV_DATA_FILE <- "benthic_env_clean.csv"
@@ -35,10 +39,17 @@ setwd(WORKING_DIR)
 ### station : unité d'échantillonnage environnementale (Region_Site_Depth)      [vecteur, 1 par transect]
 ### idx_lookup : table de correspondance index court <-> nom du transect
 
-df <- read.csv(
-  file.path(DATA_DIR, JOINED_BEN_ENV_DATA_FILE_W_KMEANS_CLUSTERS),
-  header = TRUE, sep = ",", stringsAsFactors = FALSE
+
+# vic : j'ai pas le csv, je fais avec le gpkg
+#df <- read.csv(
+  #file.path(DATA_DIR, JOINED_BEN_ENV_DATA_FILE_W_KMEANS_CLUSTERS),
+  #header = TRUE, sep = ",", stringsAsFactors = FALSE
+#)
+
+df <- sf::st_drop_geometry(
+  sf::st_read(file.path(DATA_DIR, "clusters_communities_kmeans.gpkg"), quiet = TRUE)
 )
+df <- as.data.frame(df)
 
 str(df)
 table(df$community)
@@ -308,7 +319,24 @@ ax_lab <- sprintf("PCoA%d (%.1f %%)", components2plot, var_exp[components2plot])
 
 # --- Fond de carte réutilisable -------------------------------------------
 # Chaque figure repart de zéro : plus de superposition avec le boxplot.
-cols <- hcl.colors(nlevels(clust), "Dark 3") # couleurs des 5 comunities cluster
+# cols <- hcl.colors(nlevels(clust), "Dark 3") # couleurs des 5 comunities cluster
+
+
+# vic : je remplace ta ligne par ca pour les couleurs :
+# Couleurs des 5 communautés (palette IBM, lisible pour les daltoniens).
+# Chaque cluster prend la couleur du groupe benthique dont il a le plus,
+# colonne par colonne, comme pour nommer les communautés.
+couleur_groupe <- c(cca_crustose     = "#DC267F",   # CCA
+                    oc_digitate      = "#785EF0",   # Digitate Octocoral
+                    oc_bushy         = "#FE6100",   # Bushy Octocoral
+                    turf_filamentous = "#64B4FF",   # Turf
+                    hc_encrusting    = "#FFB000")   # Turf and Stony Coral
+rel <- spe / rowSums(spe)                                    # % de la couverture vivante
+moy <- sapply(rel[names(couleur_groupe)], function(x) tapply(x, clust, mean))
+cluster_de <- rownames(moy)[apply(moy, 2, which.max)]       # cluster où chaque groupe est maximal
+stopifnot(!anyDuplicated(cluster_de))                        # un groupe différent par cluster
+cols <- unname(couleur_groupe[match(levels(clust), cluster_de)])
+round(100 * moy, 1)                                          # pour vérifier
 
 # sites     : afficher les points des transects
 # spider    : relier chaque transect au centroïde de son cluster
@@ -748,3 +776,101 @@ heatmap_clusters(GROUPS = c("4", "5"), ORDER_BY = "Depth")     # profondeur seul
 #png("heatmap_clusters_4_5.png", width = 12, height = 8, units = "in", res = 200)
 #heatmap_clusters(GROUPS = c("4", "5"), ORDER_BY = "Cluster")
 #dev.off()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
