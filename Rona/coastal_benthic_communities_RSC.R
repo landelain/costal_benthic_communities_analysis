@@ -17,6 +17,7 @@ library(pastecs)
 library(psych)
 library(fmsb)
 library(NbClust)
+library(corrplot)
 
 
 # Data -------------------------------------------------------------------------
@@ -127,21 +128,61 @@ biplot(env_pca, scaling = 1, main = "PCA - scaling 1")
 
 # Variance partitioning --------------------------------------------------------
 
-spat_fact <- env[,c(2,4,5,6)] # choosing region, depth, latitude, longitude
-env_fact <- env[,c(9,10,12,14:21)] # choosing light intensity, wave exposure, (wave hight not), chemical elements, typhoons
-anthro_fact <- env[,c(22:25)]
+spat_fact <- env[,c("Region", "Site", "Depth", "Latitude", "Longitude")] # choosing region, depth, latitude, longitude
+env_fact <- env[,c("Mean_SST", "SD_SST", "DHW", "DHW_recovery", "Mean_chl_a", 
+                   "SD_chl_a", "Nitrate", "Nitrite", "Phosphate", "Light_intensity", 
+                   "Wave_exposure", "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")] 
+anthro_fact <- env[,c("Anthropogenic_land_use", "Forest_land_use", "Population_density", "Tourist_visitors")]
+
+
+env_climate_fact <- df_env[, c("Mean_SST", "SD_SST", "DHW", "DHW_recovery")]
+env_chemical_fact <- df_env[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
+env_physical_fact <- df_env[, c("Light_intensity", "Wave_exposure",
+                       "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")]
+
+
 
 var_part <- varpart(benthic_hel,spat_fact, env_fact, anthro_fact)
 showvarparts(var_part)
 summary(var_part)
-par(mar = c(5, 4, 4, 8))  # mehr rechter Rand
+
+png("varpart.png",
+    width = 2200,
+    height = 1600,
+    res = 300)
 
 plot(var_part,
-     Xnames = c("Environmental",
+     Xnames = c("Environment",
                 "Anthropogenic",
                 "Spatial"),
-     bg = c("lightgreen","salmon","lightblue"))
+     bg = c("lightgreen",
+            "salmon",
+            "lightblue"),
+     cex = 0.7,
+     id.size = 0.7)
 
+dev.off()
+
+# correlation matrix, to see correlations between factors
+
+cor_mat <- cor(env[,4:26], use = "complete.obs")
+
+png("correlation_matrix.png",
+    width = 4000,
+    height = 4000,
+    res = 300)
+
+corrplot(
+  cor_mat,
+  method = "color",
+  order = "hclust",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.cex = 0.8,
+  number.cex = 0.6
+)
+
+dev.off()
 
 
 # X) old
