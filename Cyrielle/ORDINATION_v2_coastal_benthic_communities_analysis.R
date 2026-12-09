@@ -12,14 +12,15 @@ library(vegan)   # charge aussi 'permute'
 library(ade4)
 library(reshape2)
 library(pheatmap)
+library(cluster)   # silhouette (métriques de la PCoA)
 
 
 ### PATH DEFINITION ###
-#WORKING_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
-#DATA_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
+WORKING_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
+DATA_DIR <- "~/Documents/EPFL/2026_MA_3/MULTI_R/costal_benthic_communities_analysis/Cyrielle"
 
-WORKING_DIR <- "C:/Users/victo/OneDrive - epfl.ch/MA3/SIE - MULTIVARIATE STATISTICS IN R/PROJET/costal_benthic_communities_analysis/Cyrielle"
-DATA_DIR <- WORKING_DIR
+#WORKING_DIR <- "C:/Users/victo/OneDrive - epfl.ch/MA3/SIE - MULTIVARIATE STATISTICS IN R/PROJET/costal_benthic_communities_analysis/Cyrielle"
+#DATA_DIR <- WORKING_DIR
 
 BEN_DATA_FILE <- "benthic_clean.csv"
 ENV_DATA_FILE <- "env_clean.csv"
@@ -42,8 +43,8 @@ setwd(WORKING_DIR)
 
 # vic : j'ai pas le csv, je fais avec le gpkg
 #df <- read.csv(
-  #file.path(DATA_DIR, JOINED_BEN_ENV_DATA_FILE_W_KMEANS_CLUSTERS),
-  #header = TRUE, sep = ",", stringsAsFactors = FALSE
+#file.path(DATA_DIR, JOINED_BEN_ENV_DATA_FILE_W_KMEANS_CLUSTERS),
+#header = TRUE, sep = ",", stringsAsFactors = FALSE
 #)
 
 df <- sf::st_drop_geometry(
@@ -211,16 +212,16 @@ pheatmap(cor_env,
 # STEPS:
 # 1. Compute a dissimilarity matrix from the **SPECIES** dataset
 # 2. Perform classical multidimensional scaling (PCoA) on the distance matrix
-      # Return coordinates in 2 dimensions and include eigenvalues
+# Return coordinates in 2 dimensions and include eigenvalues
 
 # 3. Plot the ordination scores of ***SITES*** from the first two PCoA axes as text labels (projection des transects expliqués par les deux premieres PCoA axes)
 
 # 4. Calculate weighted average scores of ***SPECIES based on site coordinates*** in PCoA space (projection des species qui expliquent ces deux premieres PCoA axes)
 
 # 5.Perform envfit to ***FIT ENVIRONMENTAL VARIABLES*** onto the PCoA ordination
-      # Scale the data (standardization) and print the boxplot of each variable in the env dataset.
-      # envfit to fit environmental variables onto the PCoA ordination
-      # Plot only significant environmental variables (p-value < 0.05) onto the ordination plot
+# Scale the data (standardization) and print the boxplot of each variable in the env dataset.
+# envfit to fit environmental variables onto the PCoA ordination
+# Plot only significant environmental variables (p-value < 0.05) onto the ordination plot
 
 
 # --- Distance --------------------------------------------------------------
@@ -239,8 +240,8 @@ if (DIST == "hellinger") {
 } else if (DIST == "bray") {
   spe.tr    <- sqrt(spe)                               # données transformées
   spe.dist  <- vegdist(spe.tr, method = "bray")        # Bray-Curtis sur sqrt (turf, hc_encrusting et CCA dominent les abondances.
-                                                       # La distance entre deux transects reflète alors surtout leurs différences de turf et de CCA.
-                                                       # Une transformation qui compresse les grandes valeurs rééquilibre les contributions.)
+  # La distance entre deux transects reflète alors surtout leurs différences de turf et de CCA.
+  # Une transformation qui compresse les grandes valeurs rééquilibre les contributions.)
   add_const <- TRUE                                    # corrige les valeurs propres négatives -> ajouter add = TRUE dans cmdscale
   DIST_NAME <- "Bray-Curtis (sqrt)"
 }
@@ -309,7 +310,7 @@ legend("topright", legend = c("Observé (retenu)", "Observé", "Broken stick"),
        col = c("steelblue", "grey80", "red"), pch = c(15, 15, 19),
        lty = c(NA, NA, 1), bty = "n")
 
-components2plot <- c(3,4)
+components2plot <- c(1,2)
 site_sc <- spe.pcoa$points[, components2plot]
 colnames(site_sc) <- c("PCoA1", "PCoA2")
 ax_lab <- sprintf("PCoA%d (%.1f %%)", components2plot, var_exp[components2plot])
@@ -338,21 +339,63 @@ stopifnot(!anyDuplicated(cluster_de))                        # un groupe différ
 cols <- unname(couleur_groupe[match(levels(clust), cluster_de)])
 round(100 * moy, 1)                                          # pour vérifier
 
+# Noms des communautés (même logique que les couleurs : groupe benthique dominant)
+noms_groupe <- c(cca_crustose     = "CCA",
+                 oc_digitate      = "Digitate Octocoral",
+                 oc_bushy         = "Bushy Octocoral",
+                 turf_filamentous = "Turf",
+                 hc_encrusting    = "Turf and Stony Coral")
+comm_names <- unname(noms_groupe[match(levels(clust), cluster_de)])
+
+# --- Sauvegarde des figures PCoA (même système que le script nMDS) -----------
+# Les figures s'affichent TOUJOURS à l'écran ; si save_figs = TRUE, elles sont en plus
+# enregistrées en PNG dans le dossier "figures" (dans le working directory)
+save_figs <- TRUE      # FALSE = affichage à l'écran seulement, rien n'est enregistré
+dir.create("figures", showWarnings = FALSE)
+
+# show_fig : dessine la figure à l'écran, puis (si save_figs) la redessine dans un PNG.
+# Le code de la figure est passé entre { } ; il est exécuté deux fois (écran puis PNG),
+# pour que la légende extérieure soit bien placée dans les deux cas.
+# Le PNG est toujours refermé (on.exit), même en cas d'erreur -> pas de fenêtre "bloquée".
+show_fig <- function(name, code, mar = c(5, 4, 4, 11), width = 1800, height = 1400) {
+  code <- substitute(code)
+  env  <- parent.frame()
+  # 1. à l'écran
+  op <- par(mar = mar)
+  eval(code, env)
+  par(op)
+  # 2. dans le PNG
+  if (save_figs) {
+    png(file.path("figures", name), width = width, height = height, res = 200)
+    on.exit(dev.off())
+    par(mar = mar)
+    eval(code, env)
+  }
+  invisible(NULL)
+}
+
+# Légende placée à l'extérieur du graphique (marge de droite, fixée dans show_fig)
+# pour ne pas cacher les points. Renvoie la légende (position) pour placer une 2e légende dessous.
+add_legend <- function() {
+  invisible(legend(x = par("usr")[2], y = par("usr")[4],
+                   legend = comm_names, col = cols, pch = 16,
+                   title = "Community", bty = "n", xpd = TRUE))
+}
+
 # sites     : afficher les points des transects
 # spider    : relier chaque transect au centroïde de son cluster
 # hull      : enveloppe convexe (polygone transparent) de chaque cluster
-# centroids : afficher les centroïdes des clusters (par défaut : si spider ou hull)
+# centroids : afficher les centroïdes des clusters (FALSE par défaut, comme les figures nMDS)
 # lims      : matrice de points (2 colonnes) qui définit le cadre du graphique
 base_plot <- function(main = "", labels = FALSE, spider = FALSE, hull = FALSE,
-                      sites = TRUE, centroids = spider | hull, lims = NULL) {
+                      sites = TRUE, centroids = FALSE, lims = NULL) {
   # lims : matrice de points (2 colonnes) qui définit le cadre du graphique.
   # Par défaut, tous les transects (même cadrage pour toutes les figures) ;
-  # sinon, par ex. les taxons + centroïdes pour zoomer.
+  # sinon, par ex. les transects + taxons pour que rien ne soit coupé.
   # type = "n" : on ne dessine rien, on fixe seulement le cadre.
   if (is.null(lims)) lims <- site_sc
   plot(lims, type = "n", asp = 1,              # asp = 1 : obligatoire en PCoA
        xlab = ax_lab[1], ylab = ax_lab[2], main = main)
-  abline(h = 0, v = 0, lty = 3, col = "grey60")
   
   # Enveloppes convexes : polygone transparent par cluster.
   # alpha = transparence du remplissage (0 = invisible, 255 = opaque).
@@ -361,7 +404,7 @@ base_plot <- function(main = "", labels = FALSE, spider = FALSE, hull = FALSE,
     for (i in seq_len(nlevels(clust))) {
       ordihull(site_sc, groups = clust, show.groups = levels(clust)[i],
                draw = "polygon", col = cols[i], alpha = 50,
-               border = cols[i], lwd = 1, label = FALSE)
+               border = cols[i], label = FALSE)
     }
   }
   
@@ -370,13 +413,12 @@ base_plot <- function(main = "", labels = FALSE, spider = FALSE, hull = FALSE,
   if (spider) {
     for (i in seq_len(nlevels(clust))) {
       ordispider(site_sc, groups = clust, show.groups = levels(clust)[i],
-                 col = adjustcolor(cols[i], alpha.f = 0.4), lwd = 0.5)
+                 col = cols[i])
     }
   }
   
   if (sites) {
-    points(site_sc, pch = 19, cex = 0.6,
-           col = adjustcolor(cols[clust], alpha.f = 0.6))
+    points(site_sc, pch = 16, cex = 0.6, col = cols[clust])
     if (labels) text(site_sc, labels = df$idx, cex = 0.5, pos = 3, col = "grey30")
   }
   
@@ -387,13 +429,47 @@ base_plot <- function(main = "", labels = FALSE, spider = FALSE, hull = FALSE,
     text(cent, labels = levels(clust), cex = 0.7, font = 2, col = "white")
   }
   
-  legend("topright", legend = levels(clust), col = cols, pch = 19,
-         title = "k-means", bty = "n", cex = 0.8)
+  # Légende à l'extérieur, à droite (renvoyée pour pouvoir placer une légende dessous)
+  invisible(add_legend())
 }
+
+### QUALITÉ DE LA PCoA : diagramme de Shepard et qualité par transect ---------
+# Équivalents PCoA du Shepard plot et du goodness of fit de la nMDS.
+
+# Diagramme de Shepard : distance réelle (espace complet) vs distance dans le plan affiché.
+# En PCoA, le plan est une projection : les distances du plan sont <= aux distances réelles
+# (avec Hellinger), donc les points sont sous la droite 1:1 (rouge).
+d_plan <- dist(site_sc)
+r2_lin <- cor(as.vector(spe.dist), as.vector(d_plan))^2
+show_fig("pcoa_02_shepard_plot.png", mar = c(5, 4, 4, 2) + 0.1, width = 1400, height = 1400, {
+  plot(as.vector(spe.dist), as.vector(d_plan), pch = 16, cex = 0.3,
+       col = adjustcolor("blue", alpha.f = 0.2),
+       main = sprintf("Shepard plot PCoA (%s)\nLinear R2 = %.2f",
+                      paste(ax_lab, collapse = " / "), r2_lin),
+       xlab = paste("Observed dissimilarity (", DIST_NAME, ")"),
+       ylab = "Ordination distance (PCoA plane)")
+  abline(0, 1, col = "red", lwd = 2)
+})
+
+# Qualité de représentation de chaque transect dans le plan affiché (cos2) :
+# part de sa distance au centre (espace complet) conservée dans le plan.
+# Distance² au centre dans l'espace complet (centrage de Gower de la matrice de distances)
+D2      <- as.matrix(spe.dist)^2
+d2_tot  <- rowMeans(D2) - mean(D2) / 2
+cos2    <- rowSums(site_sc^2) / d2_tot
+gof_pcoa <- 1 - cos2   # comme goodness() de la nMDS : grand = transect mal représenté
+
+# Taille du cercle proportionnelle au défaut de représentation (plus gros = moins bien représenté)
+show_fig("pcoa_03_goodness.png", {
+  base_plot(paste("PCoA", DIST_NAME, "– Goodness of fit (1 - cos2)"), sites = FALSE)
+  points(site_sc, col = cols[clust], cex = gof_pcoa / mean(gof_pcoa))
+})
 
 ### FIGURE 1 : transects -------------------------------------------------------
 #base_plot(paste("PCoA", DIST_NAME, "– transects"), spider = TRUE)               # araignée seule
-base_plot(paste("PCoA", DIST_NAME, "– transects"), hull = TRUE, spider = TRUE)  # les deux
+show_fig("pcoa_04_communities.png", {
+  base_plot(paste("PCoA", DIST_NAME, "– transects"), hull = TRUE, spider = TRUE)  # les deux
+})
 
 # Avec les index courts (utiliser idx_lookup pour retrouver le transect) :
 #base_plot(paste("PCoA", DIST_NAME, "– transects"), labels = TRUE, spider = TRUE)
@@ -410,22 +486,29 @@ r2_sp   <- sort(spe.fit$vectors$r, decreasing = TRUE)
 round(r2_sp, 2)
 top_sp  <- names(r2_sp)[1:min(27, length(r2_sp))]   # à ajuster
 
-# Seulement les centroïdes des clusters, sans transects ni araignée,
-# pour que les noms des taxons restent lisibles
-# Cadre ajusté aux taxons affichés + centroïdes des clusters, avec une marge de
-# 10 % pour que les noms ne soient pas coupés au bord
-cent  <- apply(site_sc, 2, function(x) tapply(x, clust, mean))
-pts   <- rbind(spe.wa[top_sp, ], cent)
-marge <- 0.10 * apply(pts, 2, function(x) diff(range(x)))
-lims2 <- rbind(apply(pts, 2, min) - marge,
-               apply(pts, 2, max) + marge)
+# Même visuel que la figure nMDS des espèces : enveloppes des clusters sans transects,
+# chaque taxon = petite croix rouge (position exacte) + son numéro au-dessus.
+# La clé numéro -> nom est écrite hors du graphique, sous la légende des communautés.
+sp_show <- spe.wa[top_sp, , drop = FALSE]
+sp_num  <- seq_len(nrow(sp_show))
 
-
-
-base_plot(paste("PCoA", DIST_NAME, "– taxons principaux"),
-          sites = FALSE, spider = FALSE, hull=TRUE, centroids = FALSE, lims = lims2)
-#text(spe.wa[top_sp, ], labels = top_sp, cex = 0.8, col = "red", font = 1)
-ordipointlabel(spe.wa[top_sp, ], display = "species", add = TRUE, col = "red", pch = c("+"), cex = 0.8)
+show_fig("pcoa_05_species.png", mar = c(5, 4, 4, 14), {   # plus de place à droite pour les deux légendes
+  
+  # Cadre = transects + taxons, pour qu'aucun numéro ne soit coupé
+  lg <- base_plot(paste("PCoA", DIST_NAME, "– taxons principaux"),
+                  sites = FALSE, spider = FALSE, hull = TRUE, centroids = FALSE,
+                  lims = rbind(site_sc, sp_show))
+  
+  # Clé des taxons juste sous la légende des communautés
+  usr <- par("usr")
+  legend(x = usr[2], y = lg$rect$top - lg$rect$h - 0.03 * (usr[4] - usr[3]),
+         legend = paste(sp_num, rownames(sp_show)), title = "Species (red numbers)",
+         bty = "n", cex = 0.55, y.intersp = 0.8, xpd = TRUE)
+  
+  # Taxons : croix à la position exacte + numéro au-dessus
+  points(sp_show, pch = 3, col = "red", cex = 0.6)
+  text(sp_show, labels = sp_num, col = "red", cex = 0.6, font = 2, pos = 3, offset = 0.3)
+})
 
 
 
@@ -489,19 +572,20 @@ run_envfit_version <- function(env_data, vars_log = character(0), titre,
   show <- names(r2)[p <= p_max & r2 >= r2_min]                 # seuils à ajuster
   show <- head(show[order(r2[show], decreasing = TRUE)], n_max)
   
-  base_plot(paste("PCoA", DIST_NAME, "–", titre,
-                  sprintf("(r² ≥ %.2f, p ≤ %.2f)", r2_min, p_max)), sites = FALSE, centroids=FALSE, spider=FALSE, hull=TRUE)
-  if (length(show) > 0) {
-    fit_plot <- envfit(st_sc, env_data[, show, drop = FALSE],
-                       permutations = 0, na.rm = TRUE)
-    lab <- ifelse(show %in% vars_log, paste0("log(", show, "+1)"), show)
-    plot(fit_plot, add = TRUE, col = "blue", cex = 0.7,
-         labels = list(vectors = lab))
-  } else {
-    message("Aucune variable ne passe les seuils pour : ", titre)
-  }
-  #plot(fit_fac_st, add = TRUE, col = "darkgreen", cex = 0.7, p.max = 0.05)
-  #points(st_sc, pch = 3, cex = 0.6, col = "grey20")    # centroïdes des transects au sein de chaque site
+  show_fig(paste0("pcoa_06_envfit_", gsub("[^A-Za-z0-9]+", "_", titre), ".png"), {
+    base_plot(paste("PCoA", DIST_NAME, "–", titre,
+                    sprintf("(r² ≥ %.2f, p ≤ %.2f)", r2_min, p_max)), sites = FALSE, centroids=FALSE, spider=FALSE, hull=TRUE)
+    if (length(show) > 0) {
+      fit_plot <- envfit(st_sc, env_data[, show, drop = FALSE],
+                         permutations = 0, na.rm = TRUE)
+      lab <- ifelse(show %in% vars_log, paste0("log(", show, "+1)"), show)
+      plot(fit_plot, add = TRUE, col = "blue", cex = 0.7,
+           labels = list(vectors = lab))
+    }
+    #plot(fit_fac_st, add = TRUE, col = "darkgreen", cex = 0.7, p.max = 0.05)
+    #points(st_sc, pch = 3, cex = 0.6, col = "grey20")    # centroïdes des transects au sein de chaque site
+  })
+  if (length(show) == 0) message("Aucune variable ne passe les seuils pour : ", titre)
   
   invisible(list(fit = fit, show = show, data = env_data, vars_log = vars_log))
 }
@@ -591,6 +675,56 @@ all.equal(unname(fit_chk$vectors$r), unname(fit_env_st$vectors$r))   # TRUE atte
 # Asymétrie des variables (certains sites beaucoup plus exposés que d'autres) --> Variables transformées log(x+1), choisies selon leur nature:
 # variables de pression humaine ("Population_density", "Tourist_visitors", "Anthropogenic_land_use", "Forest_land_use"), qui sont des comptages et des densités
 # plus "DHW" et "Nitrite", qui sont nettement asymétriques
+
+
+
+################################################################################
+### MÉTRIQUES DE LA PCoA (distances) – mêmes indices que pour la nMDS
+################################################################################
+#   FIDÉLITÉ   : le plan reproduit-il les vraies distances entre transects ?
+#   SÉPARATION : le plan montre-t-il les communautés k-means compactes et éloignées ?
+
+ordination_metrics <- function(coords, groups, d_ref = spe.dist) {
+  coords <- as.matrix(coords)
+  d_2d   <- dist(coords)   # distances entre transects dans l'espace étudié
+  
+  # Corrélation de Spearman (rangs) entre distances réelles et distances de l'ordination
+  rho <- cor(as.vector(d_ref), as.vector(d_2d), method = "spearman")
+  
+  # Distance intra-communauté : distance moyenne des transects au centroïde de leur communauté
+  centroids <- apply(coords, 2, function(x) tapply(x, groups, mean))   # une ligne par communauté
+  dist_to_centroid <- sqrt(rowSums((coords - centroids[as.character(groups), ])^2))
+  intra <- mean(dist_to_centroid)
+  
+  # Distance inter-communautés : distance moyenne entre les centroïdes des communautés
+  inter <- mean(dist(centroids))
+  
+  # Silhouette (-1 à 1) : à quel point chaque transect va avec sa communauté plutôt qu'avec la plus proche
+  sil <- mean(silhouette(as.integer(groups), d_2d)[, "sil_width"])
+  
+  c(Spearman_rho = rho, Intra = intra, Inter = inter,
+    Inter_over_Intra = inter / intra, Silhouette = sil)
+}
+
+# Espace complet = PCoA sur tous les axes positifs (avec Hellinger : mêmes distances que spe.tr)
+pcoa_full <- cmdscale(spe.dist, k = p, eig = TRUE)$points
+
+metrics_pcoa <- rbind(
+  ordination_metrics(pcoa_full, clust),
+  ordination_metrics(spe.pcoa$points[, 1:2], clust),
+  ordination_metrics(site_sc, clust)
+)
+rownames(metrics_pcoa) <- c(paste0("Full space (", DIST_NAME, ")"),
+                            "PCoA axes 1-2",
+                            sprintf("PCoA axes %d-%d (figures)", components2plot[1], components2plot[2]))
+print(round(metrics_pcoa, 3))
+
+# L'espace complet est la référence : plus la PCoA en est proche, meilleur est le plan.
+# Spearman_rho : proche de 1 = ordre des distances bien conservé (l'espace complet vaut 1 avec Hellinger).
+# Intra et Inter sont dans les unités de chaque espace : seul leur rapport se compare entre espaces.
+# Inter_over_Intra et Silhouette : plus haut = communautés mieux séparées. Un plan 2D peut paraître
+# PLUS séparé que l'espace complet car il laisse tomber des dimensions : la comparaison utile est
+# PCoA axes 1-2 vs nMDS (mêmes indices dans le script nMDS).
 
 
 
@@ -776,101 +910,3 @@ heatmap_clusters(GROUPS = c("4", "5"), ORDER_BY = "Depth")     # profondeur seul
 #png("heatmap_clusters_4_5.png", width = 12, height = 8, units = "in", res = 200)
 #heatmap_clusters(GROUPS = c("4", "5"), ORDER_BY = "Cluster")
 #dev.off()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
