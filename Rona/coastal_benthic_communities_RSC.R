@@ -106,7 +106,6 @@ plot(benthic_hel_ward)
 
 # Boxplots to see variance
 boxplot(env[,(4:26)], las=2)
-str(env_num)
 
 # PCA
 env_pca <- rda(env[,(4:26)], scale = TRUE)
@@ -128,22 +127,21 @@ biplot(env_pca, scaling = 1, main = "PCA - scaling 1")
 
 # Variance partitioning --------------------------------------------------------
 
-spat_fact <- env[,c("Region", "Site", "Depth", "Latitude", "Longitude")] # choosing region, depth, latitude, longitude
+spat_fact <- env[,c("Depth", "Latitude", "Longitude")] # exclude "Region", "Site", "Depth" becaus of collinearity
 env_fact <- env[,c("Mean_SST", "SD_SST", "DHW", "DHW_recovery", "Mean_chl_a", 
                    "SD_chl_a", "Nitrate", "Nitrite", "Phosphate", "Light_intensity", 
                    "Wave_exposure", "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")] 
 anthro_fact <- env[,c("Anthropogenic_land_use", "Forest_land_use", "Population_density", "Tourist_visitors")]
 
 
-env_climate_fact <- df_env[, c("Mean_SST", "SD_SST", "DHW", "DHW_recovery")]
-env_chemical_fact <- df_env[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
-env_physical_fact <- df_env[, c("Light_intensity", "Wave_exposure",
+env_climate_fact <- env_fact[, c("Mean_SST", "SD_SST", "DHW", "DHW_recovery")]
+env_chemical_fact <- env_fact[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite", "Phosphate")]
+env_physical_fact <- env_fact[, c("Light_intensity", "Wave_exposure",
                        "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")]
 
 
 
 var_part <- varpart(benthic_hel,spat_fact, env_fact, anthro_fact)
-showvarparts(var_part)
 summary(var_part)
 
 png("varpart.png",
@@ -152,12 +150,12 @@ png("varpart.png",
     res = 300)
 
 plot(var_part,
-     Xnames = c("Environment",
-                "Anthropogenic",
-                "Spatial"),
-     bg = c("lightgreen",
-            "salmon",
-            "lightblue"),
+     Xnames = c("Spatial", 
+                "Environment",
+                "Anthropogenic"),
+     bg = c("lightblue", 
+            "lightgreen",
+            "salmon"),
      cex = 0.7,
      id.size = 0.7)
 
