@@ -35,14 +35,13 @@ physical <- df_env[, c("Light_intensity", "Wave_exposure",
 
 stopifnot(all(rownames(df_spec_hell) == df_env$Transect))
 
-var_part <- varpart(df_spec_hell, climate, water, physical)
+var_part <- varpart(df_spec_hell, climate, chemical, physical)
 var_part
+png("Lucas/var_part_env.png")
 plot(var_part,
-     Xnames = c("Climate", "Water quality", "Physical"),
+     Xnames = c("Climate", "Chemicals", "Physical"),
      bg = c("salmon", "lightblue", "lightgreen"))
-
-
-
+dev.off()
 
 
 # ======= correlations between variables ========
@@ -56,14 +55,16 @@ env_vars <- df_env[, c("Mean_SST","SD_SST","DHW","DHW_recovery","Mean_chl_a","SD
 cor_mat <- cor(env_vars, use = "pairwise.complete.obs")
 
 # all correlations
+png("Lucas/corr_plot.png")
 corrplot(cor_mat,
-         method = "color",       
-         type = "upper",          
-         order = "hclust",        
-         addCoef.col = "black",   
+         method = "color",
+         type = "upper",
+         order = "hclust",
+         addCoef.col = "black",
          number.cex = 0.6,
          tl.col = "black", tl.cex = 0.8,
          diag = FALSE)
+dev.off()
 
 # problematic ones 
 corrplot(cor_mat, method = "color", type = "upper", order = "hclust",
@@ -83,6 +84,7 @@ round(cor(env_vars), 2)
 vif_vals <- vif.cca(rda(df_spec_hell ~ ., data = env_vars))
 vif_df <- data.frame(variable = names(vif_vals), VIF = as.numeric(vif_vals))
 
+png("Lucas/colinearity_plot.png")
 ggplot(vif_df, aes(x = reorder(variable, VIF), y = VIF)) +
   geom_col(aes(fill = VIF > 10)) +
   geom_hline(yintercept = c(5, 10), linetype = "dashed") +
@@ -91,15 +93,15 @@ ggplot(vif_df, aes(x = reorder(variable, VIF), y = VIF)) +
   labs(x = NULL, y = "Variance inflation factor",
        title = "Collinearity among environmental variables") +
   theme_minimal()
-
+dev.off()
 
 
 # ====== follow up on var part : Physical close up =======
 
-phys_vars <- c("Depth", "Light_intensity", "Wave_exposure",
+phys_vars <- c("Light_intensity", "Wave_exposure",
                "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")
 physical <- df_env[, phys_vars]
-others   <- cbind(climate, water)
+others   <- cbind(climate, chemical)
 
 
 # how much each variable explains by itself, ignoring everything else
@@ -108,14 +110,14 @@ marginal <- sapply(phys_vars, function(v)
 sort(marginal, decreasing = TRUE)
 
 
-# unique effect of each physical variable, relative to climate and water
+# unique effect of each physical variable, relative to climate and chemical
 unique_eff <- sapply(phys_vars, function(v) {
   vp <- varpart(df_spec_hell, df_env[v], others)
   vp$part$indfract[1, "Adj.R.squared"]
 })
 
 sort(unique_eff, decreasing = TRUE)
-# -> var part for each with v | climate | water
+# -> var part for each with v | climate | chemical
 
 
 
@@ -136,7 +138,7 @@ rda_sel <- ordiR2step(mod0, scope = formula(mod1), permutations = 999)
 
 # comment : inertia == variance in the data
 #           constrained is explained by physical vars (vice versa for unconstrained)
-# comment : rank 5 -> one var was dropped 
+# comment : rank 4 -> one var was dropped
 
 formula(rda_sel)
 colnames(physical)
@@ -146,10 +148,11 @@ colnames(physical)
 eig <- rda_sel$CCA$eig / rda_sel$tot.chi * 100
 xl <- paste0("RDA1 (", round(eig[1], 1), "%)")
 yl <- paste0("RDA2 (", round(eig[2], 1), "%)")
+png("Lucas/physical_var.png")
 plot(rda_sel, scaling = 2, type = "n", xlab = xl, ylab = yl)
 points(rda_sel, display = "sites", scaling = 2, pch = 19,
        col = adjustcolor("grey40", 0.5), cex = 0.7)
 # text(rda_sel, display = "species", scaling = 2, col = "firebrick", cex = 0.7)
-text(rda_sel, display = "bp", scaling = 2, col = "blue", cex = 0.9)  
-
-# comment : Wave exposure and depth are truly leading
+text(rda_sel, display = "bp", scaling = 2, col = "blue", cex = 0.9)
+dev.off()
+# comment : Wave exposure and Light intensity truly leading
