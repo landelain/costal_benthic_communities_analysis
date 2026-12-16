@@ -127,7 +127,7 @@ biplot(env_pca, scaling = 1, main = "PCA - scaling 1")
 
 # Variance partitioning --------------------------------------------------------
 
-spat_fact <- env[,c("Depth", "Latitude", "Longitude")] # exclude "Region", "Site", "Depth" becaus of collinearity
+spat_fact <- env[,c("Depth", "Latitude", "Longitude")] # exclude "Region" & "Site" because of collinearity
 env_fact <- env[,c("Mean_SST", "SD_SST", "DHW", "DHW_recovery", "Mean_chl_a", 
                    "SD_chl_a", "Nitrate", "Nitrite", "Phosphate", "Light_intensity", 
                    "Wave_exposure", "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")] 
@@ -139,8 +139,19 @@ env_chemical_fact <- env_fact[, c("Mean_chl_a", "SD_chl_a", "Nitrate", "Nitrite"
 env_physical_fact <- env_fact[, c("Light_intensity", "Wave_exposure",
                        "Typhoon_disturbance", "Typhoon_recovery", "Typhoon_frequency")]
 
+anthro_land_fact <- env[,c("Anthropogenic_land_use", "Forest_land_use")]
+anthro_pop_fact <- env[,"Population_density"]
+anthro_tourist_fact <- env[,"Tourist_visitors"]
 
 
+spat_depth_fact <- env[,"Depth"]
+spat_lat_fact <- env[,"Latitude"]
+spat_long_fact <- env[,"Longitude"]
+
+
+
+
+# variance partitioning overview (all factors except for collinear factors)
 var_part <- varpart(benthic_hel,spat_fact, env_fact, anthro_fact)
 summary(var_part)
 
@@ -160,6 +171,53 @@ plot(var_part,
      id.size = 0.7)
 
 dev.off()
+
+
+# variance partitioning for anthropogenic factors
+
+var_part_anthro <- varpart(benthic_hel,anthro__land_fact, anthro__pop_fact, anthro__tourist_fact)
+summary(var_part_anthro)
+
+png("varpart_anthro.png",
+    width = 2200,
+    height = 1600,
+    res = 300)
+
+plot(var_part_anthro,
+     Xnames = c("Land Use", 
+                "Population",
+                "Tourist Visitors"),
+     bg = c("lightblue", 
+            "lightgreen",
+            "salmon"),
+     cex = 0.7,
+     id.size = 0.7)
+
+dev.off()
+
+
+# variance partitioning for spatial factors
+
+var_part_spatial <- varpart(benthic_hel, spat_depth_fact, spat_lat_fact, spat_long_fact)
+summary(var_part_spatial)
+
+png("varpart_spatial.png",
+    width = 2200,
+    height = 1600,
+    res = 300)
+
+plot(var_part_spatial,
+     Xnames = c("Depth", 
+                "Latitude",
+                "Longitude"),
+     bg = c("lightblue", 
+            "lightgreen",
+            "salmon"),
+     cex = 0.7,
+     id.size = 0.7)
+
+dev.off()
+
 
 # correlation matrix, to see correlations between factors
 
@@ -181,6 +239,7 @@ corrplot(
 )
 
 dev.off()
+
 
 
 # X) old
